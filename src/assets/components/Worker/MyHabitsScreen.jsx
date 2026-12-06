@@ -350,6 +350,22 @@ import __img_logo_png from '../../images/logo.png';
 // ticks checkboxes here, so the wording matches the client-side filter exactly.
 const API_HABITS = `${SERVER_BASE}/api/Habits`;
 
+const getHabitId = habit => Number(habit?.habitId ?? habit?.id);
+const normalizeHabitIds = ids => [...new Set((Array.isArray(ids) ? ids : [])
+    .map(Number)
+    .filter(id => Number.isInteger(id) && id > 0))];
+const findExclusiveGroupConflict = (ids, catalog) => {
+    const groups = new Set();
+    for (const id of ids) {
+        const habit = catalog.find(item => getHabitId(item) === Number(id));
+        const group = habit?.exclusiveGroup?.trim().toLowerCase();
+        if (!group) continue;
+        if (groups.has(group)) return group;
+        groups.add(group);
+    }
+    return null;
+};
+
 const MyHabitsScreen = ({ navigation, route }) => {
     const isSignup = route?.params?.isSignup;
 
@@ -378,8 +394,9 @@ const MyHabitsScreen = ({ navigation, route }) => {
                     : Array.isArray(route.params?.selectedHabitIds)
                         ? route.params.selectedHabitIds
                         : [];
-                setSelectedIds(initial);
-                setSavedIds(initial);
+                const normalizedInitial = normalizeHabitIds(initial);
+                setSelectedIds(normalizedInitial);
+                setSavedIds(normalizedInitial);
             } else {
                 const token = await AsyncStorage.getItem('userToken');
                 const workerId = await AsyncStorage.getItem('workerId');
@@ -406,8 +423,9 @@ const MyHabitsScreen = ({ navigation, route }) => {
 
                 if (mineRes.ok) {
                     const mine = await mineRes.json();
-                    setSelectedIds(Array.isArray(mine.habitIds) ? mine.habitIds : []);
-                    setSavedIds(Array.isArray(mine.habitIds) ? mine.habitIds : []);
+                    const mineIds = normalizeHabitIds(mine.habitIds);
+                    setSelectedIds(mineIds);
+                    setSavedIds(mineIds);
                 }
             }
         } catch (error) {
@@ -432,16 +450,32 @@ const MyHabitsScreen = ({ navigation, route }) => {
     };
 
     const toggleHabit = (habitId) => {
-        setSelectedIds((prev) =>
-            prev.includes(habitId) ? prev.filter((id) => id !== habitId) : [...prev, habitId]
-        );
+        const id = Number(habitId);
+        const target = catalog.find(item => getHabitId(item) === id);
+        const targetGroup = target?.exclusiveGroup?.trim().toLowerCase();
+
+        setSelectedIds((prev) => {
+            if (prev.includes(id)) return prev.filter(selectedId => selectedId !== id);
+            if (!targetGroup) return [...prev, id];
+
+            const sameGroupIds = new Set(catalog
+                .filter(item => item.exclusiveGroup?.trim().toLowerCase() === targetGroup)
+                .map(getHabitId));
+            return [...prev.filter(selectedId => !sameGroupIds.has(Number(selectedId))), id];
+        });
     };
 
     const hasChanges =
         selectedIds.length !== savedIds.length ||
         selectedIds.some((id) => !savedIds.includes(id));
+    const exclusiveConflict = findExclusiveGroupConflict(selectedIds, catalog);
 
     const handleBack = () => {
+        if (isSignup && exclusiveConflict) {
+            NotificationHelper.showError('Choose only one option from each opposite habit pair.');
+            return;
+        }
+
         if (isSignup) {
             navigation.navigate('Signup', {
                 ...route.params,
@@ -455,6 +489,11 @@ const MyHabitsScreen = ({ navigation, route }) => {
     };
 
     const handleSave = async () => {
+        if (exclusiveConflict) {
+            NotificationHelper.showError('Choose only one option from each opposite habit pair.');
+            return;
+        }
+
         if (selectedIds.length === 0) {
             NotificationHelper.showError('Please keep at least one habit ticked.');
             return;

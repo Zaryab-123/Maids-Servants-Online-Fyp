@@ -10,6 +10,27 @@ const API_BASE = API_DASHBOARD;
 
 import { RECOMMENDED_CITIES, buildCityOptions, deriveCurrentCity } from '../helpers/cityOptions';
 
+const getHabitId = habit => Number(habit?.habitId ?? habit?.id);
+
+const normalizeHabitIds = (ids, catalog) => {
+    const byId = new Map(catalog.map(habit => [getHabitId(habit), habit]));
+    const selected = [];
+    const usedGroups = new Set();
+
+    (Array.isArray(ids) ? ids : []).forEach(rawId => {
+        const id = Number(rawId);
+        const habit = byId.get(id);
+        if (!Number.isInteger(id) || !habit || selected.includes(id)) return;
+
+        const group = habit.exclusiveGroup?.trim().toLowerCase();
+        if (group && usedGroups.has(group)) return;
+        if (group) usedGroups.add(group);
+        selected.push(id);
+    });
+
+    return selected;
+};
+
 const FilterationScreen = ({ navigation, route }) => {
     // RN parity (FilterationScreen.js:42): the city the client is currently in.
     // It pre-selects the filter so the list opens on that city's workers, and
@@ -33,6 +54,7 @@ const FilterationScreen = ({ navigation, route }) => {
     // Habits (multi-select, ids from dbo.Habits). Applied with AND logic on the
     // server: the worker must hold every habit ticked here.
     const [habitsCatalog, setHabitsCatalog] = useState([]);
+    const [habitsCatalogLoaded, setHabitsCatalogLoaded] = useState(false);
     const [selectedHabitIds, setSelectedHabitIds] = useState([]);
 
     // Initial load of categories
@@ -63,11 +85,24 @@ const FilterationScreen = ({ navigation, route }) => {
             if (response.ok) {
                 const list = await response.json();
                 setHabitsCatalog(Array.isArray(list) ? list : []);
+                setHabitsCatalogLoaded(true);
             }
         } catch (error) {
             console.error('Habits load failed:', error?.message);
         }
     };
+
+    // Drop old/non-filterable IDs and normalize any persisted opposite choices
+    // once the server-provided client filter catalog is available (RN parity).
+    useEffect(() => {
+        if (!habitsCatalogLoaded) return;
+        setSelectedHabitIds(prev => {
+            const normalized = normalizeHabitIds(prev, habitsCatalog);
+            const unchanged = normalized.length === prev.length
+                && normalized.every((id, index) => id === prev[index]);
+            return unchanged ? prev : normalized;
+        });
+    }, [habitsCatalog, habitsCatalogLoaded, selectedHabitIds]);
 
     const toggleHabitFilter = (habitId) => {
         const id = Number(habitId);

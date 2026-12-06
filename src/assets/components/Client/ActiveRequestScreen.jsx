@@ -19,6 +19,11 @@ const ActiveRequestScreen = ({ navigation }) => {
     const [searchQuery, setSearchQuery] = useState('');
     const [activeTab, setActiveTab] = useState('All');
     const [interactingIds, setInteractingIds] = useState([]);
+    const [approvingIds, setApprovingIds] = useState([]);
+    // Hard lock against a same-instant double tap. React state updates are async, so two
+    // rapid taps can both pass the approvingIds guard before the component re-renders;
+    // the ref is synchronous, so the second tap is always rejected.
+    const approveLockRef = useRef(new Set());
 
     const sortRequestsByInterviewIdDesc = (list = []) => {
         return [...list].sort((a, b) => {
@@ -81,8 +86,9 @@ const ActiveRequestScreen = ({ navigation }) => {
     }, [fetchRequests]);
 
     const handleApprove = async (requestId, addressPayload) => {
-        if (interactingIds.includes(requestId)) return;
-        setInteractingIds(prev => [...prev, requestId]);
+        if (approveLockRef.current.has(requestId)) return;
+        approveLockRef.current.add(requestId);
+        setApprovingIds(prev => (prev.includes(requestId) ? prev : [...prev, requestId]));
 
         try {
             const token = await AsyncStorage.getItem('userToken');
@@ -115,7 +121,8 @@ const ActiveRequestScreen = ({ navigation }) => {
         } catch (error) {
             NotificationHelper.showError('Connection error occurred during approval.');
         } finally {
-            setInteractingIds(prev => prev.filter(id => id !== requestId));
+            approveLockRef.current.delete(requestId);
+            setApprovingIds(prev => prev.filter(id => id !== requestId));
         }
     };
 
@@ -223,6 +230,7 @@ const ActiveRequestScreen = ({ navigation }) => {
                 ) : (
                     filteredRequests.map((item) => {
                         const isProcessing = interactingIds.includes(item.interviewId);
+                        const isApproving = approvingIds.includes(item.interviewId);
 
                         const workerDecision = item.workerDecision;
                         const hiringDecision = item.hiring?.hiringDecision ?? item.hiringStatus;
@@ -324,7 +332,12 @@ const ActiveRequestScreen = ({ navigation }) => {
                                         <span className="t" style={sx([styles.subtextLabel, { color: subtextColor }])}>{subtext}</span>
                                     </div>
                                     <div className="v" style={sx(styles.actionCol)}>
-                                        {isProcessing ? (
+                                        {isApproving ? (
+                                            // Just tapped / request in flight: grey, unclickable, "Accepted"
+                                            <div className="v" style={sx(styles.approveBtnDisabled)}>
+                                                <span className="t" style={sx(styles.approveBtnDisabledText)}>Accepted</span>
+                                            </div>
+                                        ) : isProcessing ? (
                                             <Spinner size="small" color="#1E64D3" />
                                         ) : (
                                             <>

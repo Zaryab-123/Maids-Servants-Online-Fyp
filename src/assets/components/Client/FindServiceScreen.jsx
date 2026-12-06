@@ -117,6 +117,12 @@ const FindServiceScreen = ({ navigation, route }) => {
                 });
             });
 
+            if (currentFilters.habits && Array.isArray(currentFilters.habits)) {
+                currentFilters.habits.forEach(hId => {
+                    url += `habitIds=${encodeURIComponent(hId)}&`;
+                });
+            }
+
             console.log('🔗 Worker API URL:', url.substring(0, 80) + '...');
             const response = await fetch(url, {
                 headers: { 'Authorization': `Bearer ${token}` }

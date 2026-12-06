@@ -99,8 +99,11 @@ export const SCREENS = [
   ['CourseCertificateScreen', CourseCertificateScreen],
 ];
 
-/** Screens that must stay reachable without a session. */
-const PUBLIC_SCREENS = new Set(['Login', 'Signup']);
+/** Screens that must stay reachable without a session.
+ *  AddSkills, MapScreen and MyHabitsScreen are part of the signup flow:
+ *  SignupScreen navigates into them before the account exists and no
+ *  userToken is stored yet, so the guard would bounce them to Login. */
+const PUBLIC_SCREENS = new Set(['Login', 'Signup', 'AddSkills', 'MapScreen', 'MyHabitsScreen']);
 
 /** Session guard: RN keeps the token in AsyncStorage and the navigator never
  *  shows an inner screen without it; on the web every URL is reachable, so the

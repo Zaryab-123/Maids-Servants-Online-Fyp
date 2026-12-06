@@ -4,6 +4,7 @@ import { useFocusEffect } from '@/web/navigation';
 import Icon from '@/web/Icon';
 import AsyncStorage from '@/web/AsyncStorage';
 import NotificationHelper from '../Notification/NotificationHelper';
+import { describeHttpFailure } from '../helpers/httpError';
 import { SERVER_BASE } from '../../config';
 import JobTypeBadge from '../helpers/JobTypeBadge';
 import SlotTimeLabel from '../helpers/SlotTimeLabel';
@@ -101,10 +102,21 @@ const UserDashboard = ({ navigation }) => {
         NotificationHelper.showError("Session Expired. Please login again.");
         navigation.replace('Login');
       } else {
-        console.error("Failed to fetch dashboard data", await response.text());
+        const body = await response.text().catch(() => '');
+        console.error("Failed to fetch dashboard data", body);
+        NotificationHelper.showError(describeHttpFailure({
+          status: response.status,
+          serverMessage: body,
+          resource: 'dashboard data',
+        }));
       }
     } catch (error) {
       console.error("Network error fetching dashboard data:", error);
+      NotificationHelper.showError(describeHttpFailure({
+        error,
+        url: `${SERVER_BASE}/api/Dashboard/GetClientDashboard`,
+        resource: 'dashboard data',
+      }));
     } finally {
       setIsLoading(false);
     }
