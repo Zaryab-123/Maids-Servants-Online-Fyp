@@ -19,6 +19,9 @@ const ResignationScreen = ({ route, navigation }) => {
     // derived on the server, so there is no single star input any more.
     const [scores, setScores] = useState({});
     const [requiredTotal, setRequiredTotal] = useState(null); // null = loading, -1 = failed, 0 = none configured
+    // Selected-skill ratings are persisted separately from the overall score.
+    const [skillScores, setSkillScores] = useState({});
+    const [requiredSkillTotal, setRequiredSkillTotal] = useState(0);
     const [remarks, setRemarks] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -32,8 +35,11 @@ const ResignationScreen = ({ route, navigation }) => {
 
     const handleScoreChange = (criteriaId, score) =>
         setScores((prev) => ({ ...prev, [criteriaId]: score }));
+    const handleSkillScoreChange = (skillsId, score) =>
+        setSkillScores((prev) => ({ ...prev, [skillsId]: score }));
 
     const ratedCount = Object.values(scores).filter((v) => v > 0).length;
+    const ratedSkillCount = Object.values(skillScores).filter((v) => v > 0).length;
 
     useEffect(() => {
         if (!resignationId) {
@@ -41,6 +47,10 @@ const ResignationScreen = ({ route, navigation }) => {
             navigation.goBack();
             return;
         }
+        setScores({});
+        setSkillScores({});
+        setRequiredTotal(0);
+        setRequiredSkillTotal(0);
         fetchResignationDetail();
     }, [resignationId]);
 
@@ -86,6 +96,10 @@ const ResignationScreen = ({ route, navigation }) => {
             NotificationHelper.showError(`Please rate every criterion (${ratedCount}/${requiredTotal} rated).`);
             return;
         }
+        if (ratedSkillCount < requiredSkillTotal) {
+            NotificationHelper.showError(`Please rate every selected skill (${ratedSkillCount}/${requiredSkillTotal} rated).`);
+            return;
+        }
 
         setIsSubmitting(true);
         try {
@@ -101,6 +115,10 @@ const ResignationScreen = ({ route, navigation }) => {
                     Comment: remarks,
                     CriteriaScores: Object.entries(scores).map(([criteriaId, score]) => ({
                         CriteriaId: Number(criteriaId),
+                        Score: score
+                    })),
+                    SkillScores: Object.entries(skillScores).map(([skillsId, score]) => ({
+                        SkillsId: Number(skillsId),
                         Score: score
                     }))
                 })
@@ -330,6 +348,9 @@ const ResignationScreen = ({ route, navigation }) => {
                                 scores={scores}
                                 onScoreChange={handleScoreChange}
                                 onLoaded={setRequiredTotal}
+                                skillScores={skillScores}
+                                onSkillScoreChange={handleSkillScoreChange}
+                                onSkillsLoaded={setRequiredSkillTotal}
                             />
 
                             <textarea className="input"

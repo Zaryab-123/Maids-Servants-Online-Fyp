@@ -43,6 +43,13 @@ const FilterationScreen = ({ navigation, route }) => {
 
     // States for various filters
     const [selectedGender, setSelectedGender] = useState('');
+    const [selectedJobType, setSelectedJobType] = useState('');
+    const [selectedCertificationType, setSelectedCertificationType] = useState('');
+    const [selectedPunctuality, setSelectedPunctuality] = useState('');
+    const [selectedCompanyId, setSelectedCompanyId] = useState('');
+    const [selectedCompanyName, setSelectedCompanyName] = useState('');
+    const [companiesCatalog, setCompaniesCatalog] = useState([]);
+    const [selectedSortBy, setSelectedSortBy] = useState('');
     const [selectedSkills, setSelectedSkills] = useState([]); // Array of Category IDs or names
     const [selectedCity, setSelectedCity] = useState('');
     const [cityModalVisible, setCityModalVisible] = useState(false);
@@ -61,6 +68,7 @@ const FilterationScreen = ({ navigation, route }) => {
     useEffect(() => {
         fetchFilterData();
         fetchHabits();
+        fetchCompanies();
     }, []);
 
     // RN parity: ['All', defaultCity (when custom), ...RECOMMENDED_CITIES].
@@ -89,6 +97,21 @@ const FilterationScreen = ({ navigation, route }) => {
             }
         } catch (error) {
             console.error('Habits load failed:', error?.message);
+        }
+    };
+
+    const fetchCompanies = async () => {
+        try {
+            const token = await AsyncStorage.getItem('userToken');
+            const response = await fetch(`${API_BASE}/GetCompaniesForFilter`, {
+                headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+            });
+            if (response.ok) {
+                const list = await response.json();
+                setCompaniesCatalog(Array.isArray(list) ? list : []);
+            }
+        } catch (error) {
+            console.error('Companies load failed:', error?.message);
         }
     };
 
@@ -126,8 +149,14 @@ const FilterationScreen = ({ navigation, route }) => {
     // Sync initial filters when categories are loaded or when params change
     useEffect(() => {
         if (!isLoading && route.params?.initialFilters) {
-            const { gender, city, categories, subSkills, habits } = route.params.initialFilters;
+            const { gender, city, categories, subSkills, habits, jobType, certificationType, sortBy, punctuality, companyId, companyName } = route.params.initialFilters;
             setSelectedGender(gender || '');
+            setSelectedJobType(jobType || '');
+            setSelectedCertificationType(certificationType || '');
+            setSelectedPunctuality(punctuality || '');
+            setSelectedCompanyId(companyId || '');
+            setSelectedCompanyName(companyName || '');
+            setSelectedSortBy(sortBy || '');
             setSelectedCity(city || defaultCity || 'All');
             setSelectedHabitIds(Array.isArray(habits) ? habits : []);
             setSelectedSkills((categories || []).map(item => item?.toString ? item.toString() : item));
@@ -225,6 +254,12 @@ const FilterationScreen = ({ navigation, route }) => {
         navigation.navigate('FindServiceScreen', {
             appliedFilters: {
                 gender: selectedGender,
+                jobType: selectedJobType === 'All' ? '' : selectedJobType,
+                certificationType: selectedCertificationType === 'All' ? '' : selectedCertificationType,
+                punctuality: selectedPunctuality === 'Any' ? '' : selectedPunctuality,
+                companyId: selectedCompanyId === 'Any' ? '' : selectedCompanyId,
+                companyName: selectedCompanyId === 'Any' ? '' : selectedCompanyName,
+                sortBy: selectedSortBy,
                 city: selectedCity || defaultCity || 'All',
                 categories: selectedSkills,
                 subSkills: subFilters,
@@ -235,6 +270,12 @@ const FilterationScreen = ({ navigation, route }) => {
 
     const handleReset = () => {
         setSelectedGender('');
+        setSelectedJobType('');
+        setSelectedCertificationType('');
+        setSelectedPunctuality('');
+        setSelectedCompanyId('');
+        setSelectedCompanyName('');
+        setSelectedSortBy('');
         setSelectedSkills([]);
         setSelectedCity(defaultCity || 'All');
         setSelectedHabitIds([]);
@@ -248,6 +289,12 @@ const FilterationScreen = ({ navigation, route }) => {
         navigation.navigate('FindServiceScreen', {
             appliedFilters: {
                 gender: '',
+                jobType: '',
+                certificationType: '',
+                punctuality: '',
+                companyId: '',
+                companyName: '',
+                sortBy: '',
                 city: defaultCity || 'All',
                 categories: [],
                 subSkills: resetSubFilters,
@@ -316,6 +363,11 @@ const FilterationScreen = ({ navigation, route }) => {
                 {/* Active Filter Tags at Top */}
                 <div className="v" style={sx(styles.activeTagsRow)}>
                     {selectedGender ? <FilterTag label={selectedGender} onRemove={() => setSelectedGender('')} /> : null}
+                    {selectedJobType && selectedJobType !== 'All' ? <FilterTag label={selectedJobType} onRemove={() => setSelectedJobType('')} /> : null}
+                    {selectedCertificationType && selectedCertificationType !== 'All' ? <FilterTag label={selectedCertificationType} onRemove={() => setSelectedCertificationType('')} /> : null}
+                    {selectedSortBy === 'rating' ? <FilterTag label="Highest Rated" onRemove={() => setSelectedSortBy('')} /> : null}
+                    {selectedPunctuality === 'PunctualFirst' ? <FilterTag label="Most Punctual" onRemove={() => setSelectedPunctuality('')} /> : null}
+                    {selectedCompanyId && selectedCompanyId !== 'Any' ? <FilterTag label={selectedCompanyName || `Company #${selectedCompanyId}`} onRemove={() => { setSelectedCompanyId(''); setSelectedCompanyName(''); }} /> : null}
                     {selectedCity ? <FilterTag label={selectedCity} onRemove={() => setSelectedCity('')} /> : null}
                     {selectedSkills.map(s => (
                         <FilterTag key={`tag-${s}`} label={getCategoryLabel(s)} onRemove={() => toggleSkillSelection(s)} />
@@ -341,6 +393,152 @@ const FilterationScreen = ({ navigation, route }) => {
                     </div>
                 </div>
 
+                {/* Job Type Selection */}
+                <div className="v" style={sx(styles.sectionCard)}>
+                    <div className="v" style={sx(styles.sectionHeader)}>
+                        <Icon name="briefcase-outline" size={22} color="#000" />
+                        <span className="t" style={sx(styles.sectionTitle)}>JOB TYPE</span>
+                    </div>
+                    <div className="v" style={sx(styles.buttonGroup)}>
+                        {[
+                            { label: 'All', value: 'All' },
+                            { label: 'Part-Time', value: 'Part-Time' },
+                            { label: 'Full-Time', value: 'Full-Time' },
+                        ].map(opt => (
+                            <button className="v btn" type="button"
+                                key={opt.label}
+                                onClick={press(() => setSelectedJobType(prev => prev === opt.value ? '' : opt.value))}
+                                style={sx([styles.choiceBtn, selectedJobType === opt.value && styles.activeBtn])}
+                            >
+                                <span className="t" style={sx([styles.choiceText, selectedJobType === opt.value && styles.activeText])}>{opt.label}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Certification Type Selection */}
+                <div className="v" style={sx(styles.sectionCard)}>
+                    <div className="v" style={sx(styles.sectionHeader)}>
+                        <Icon name="certificate-outline" size={22} color="#000" />
+                        <span className="t" style={sx(styles.sectionTitle)}>CERTIFICATION</span>
+                    </div>
+                    <div className="v" style={sx([styles.buttonGroup, { flexWrap: 'wrap', gap: 8 }])}>
+                        {[
+                            { label: 'All', value: 'All' },
+                            { label: 'Certified', value: 'Certified' },
+                            { label: 'Company', value: 'Company' },
+                            { label: 'Police', value: 'Police' },
+                        ].map(opt => (
+                            <button className="v btn" type="button"
+                                key={opt.label}
+                                onClick={press(() => setSelectedCertificationType(prev => prev === opt.value ? '' : opt.value))}
+                                style={sx([styles.choiceBtn, selectedCertificationType === opt.value && styles.activeBtn])}
+                            >
+                                <span className="t" style={sx([styles.choiceText, selectedCertificationType === opt.value && styles.activeText])}>{opt.label}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Sort By Rating & Punctuality */}
+                <div className="v" style={sx(styles.sectionCard)}>
+                    <div className="v" style={sx(styles.sectionHeader)}>
+                        <Icon name="star-outline" size={22} color="#000" />
+                        <span className="t" style={sx(styles.sectionTitle)}>SORT ORDER</span>
+                    </div>
+                    <div className="v" style={sx([styles.buttonGroup, { flexWrap: 'wrap', gap: 8 }])}>
+                        <button className="v btn" type="button"
+                            onClick={press(() => {
+                                const next = selectedSortBy === 'rating' ? '' : 'rating';
+                                setSelectedSortBy(next);
+                                if (next) setSelectedPunctuality('');
+                            })}
+                            style={sx([styles.choiceBtn, selectedSortBy === 'rating' && styles.activeBtn])}
+                        >
+                            <span className="t" style={sx([styles.choiceText, selectedSortBy === 'rating' && styles.activeText])}>Highest Rated</span>
+                        </button>
+                        <button className="v btn" type="button"
+                            onClick={press(() => {
+                                const next = selectedPunctuality === 'PunctualFirst' ? '' : 'PunctualFirst';
+                                setSelectedPunctuality(next);
+                                if (next) setSelectedSortBy('');
+                            })}
+                            style={sx([styles.choiceBtn, selectedPunctuality === 'PunctualFirst' && styles.activeBtn])}
+                        >
+                            <span className="t" style={sx([styles.choiceText, selectedPunctuality === 'PunctualFirst' && styles.activeText])}>Most Punctual</span>
+                        </button>
+                    </div>
+                </div>
+
+                                {/* Punctuality Filter Card */}
+                <div className="v" style={sx(styles.sectionCard)}>
+                    <div className="v" style={sx(styles.sectionHeader)}>
+                        <Icon name="calendar-clock" size={22} color="#000" />
+                        <span className="t" style={sx(styles.sectionTitle)}>PUNCTUALITY</span>
+                    </div>
+                    <div className="v" style={sx([styles.buttonGroup, { flexWrap: 'wrap', gap: 8 }])}>
+                        {[
+                            { label: 'Any', value: 'Any' },
+                            { label: 'Punctual first', value: 'PunctualFirst' },
+                        ].map(opt => (
+                            <button className="v btn" type="button"
+                                key={opt.label}
+                                onClick={press(() => {
+                                    const next = selectedPunctuality === opt.value ? '' : opt.value;
+                                    setSelectedPunctuality(next);
+                                    if (next === 'PunctualFirst') setSelectedSortBy('');
+                                })}
+                                style={sx([styles.choiceBtn, selectedPunctuality === opt.value && styles.activeBtn])}
+                            >
+                                <span className="t" style={sx([styles.choiceText, selectedPunctuality === opt.value && styles.activeText])}>{opt.label}</span>
+                            </button>
+                        ))}
+                    </div>
+                    <span className="t" style={sx({ fontSize: 12, color: '#64748B', marginTop: 8, lineHeight: 18 })}>
+                        Punctual first sorts workers with the highest Time Punctuality scores (from past client reviews) to the top. No worker is hidden — workers without a punctuality rating appear last.
+                    </span>
+                </div>
+
+                {/* Company Course Completion Filter */}
+                {companiesCatalog.length > 0 && (
+                    <div className="v" style={sx(styles.sectionCard)}>
+                        <div className="v" style={sx(styles.sectionHeader)}>
+                            <Icon name="domain" size={22} color="#000" />
+                            <span className="t" style={sx(styles.sectionTitle)}>COMPANY CERTIFIED</span>
+                        </div>
+                        <ScrollView horizontal>
+                            <div className="v" style={sx([styles.buttonGroup, { gap: 8 }])}>
+                                <button className="v btn" type="button"
+                                    onClick={press(() => {
+                                        setSelectedCompanyId(prev => prev === 'Any' ? '' : 'Any');
+                                        setSelectedCompanyName('');
+                                    })}
+                                    style={sx([styles.choiceBtn, { paddingHorizontal: 16 }, selectedCompanyId === 'Any' && styles.activeBtn])}
+                                >
+                                    <span className="t" style={sx([styles.choiceText, selectedCompanyId === 'Any' && styles.activeText])}>Any</span>
+                                </button>
+                                {companiesCatalog.map(comp => {
+                                    const cId = String(comp.companyId ?? comp.companyID ?? comp.id ?? '');
+                                    const cName = comp.companyName ?? comp.name ?? cId;
+                                    const active = selectedCompanyId === cId;
+                                    return (
+                                        <button className="v btn" type="button"
+                                            key={cId}
+                                            onClick={press(() => {
+                                                setSelectedCompanyId(active ? '' : cId);
+                                                setSelectedCompanyName(active ? '' : cName);
+                                            })}
+                                            style={sx([styles.choiceBtn, { paddingHorizontal: 16 }, active && styles.activeBtn])}
+                                        >
+                                            <span className="t" style={sx([styles.choiceText, active && styles.activeText])}>{cName}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </ScrollView>
+                    </div>
+                )}
+
                 {/* Dynamic Skills Selection (Categories) */}
                 <div className="v" style={sx(styles.sectionCard)}>
                     <div className="v" style={sx(styles.sectionHeader)}>
@@ -364,7 +562,7 @@ const FilterationScreen = ({ navigation, route }) => {
                                     onClick={press(() => toggleSkillSelection(cat.categoryId))}
                                     style={sx([
                                         styles.choiceBtn,
-                                        { paddingHorizontal: 20, minWidth: 100 },
+                                        { paddingHorizontal: 20, minWidth: 100, whiteSpace: 'nowrap' },
                                         isCategorySelected(cat) && styles.activeBtn
                                     ])}
                                 >

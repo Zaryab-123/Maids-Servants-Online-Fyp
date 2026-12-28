@@ -92,8 +92,11 @@ export default function CompanyCourseFormScreen({ navigation, route }) {
   const pickerMode = picker?.includes('Time') ? 'time' : 'date';
 
   const onPickerChange = (event, selected) => {
-    if (Platform.OS === 'android') setPicker(null);
+    // The web DateTimePicker is a modal dialog: it closes itself on OK, so the
+    // wrapper must be unmounted after a successful selection (Android behaves
+    // the same way; Platform.OS is 'web' here, never 'android').
     if (event.type === 'dismissed' || !selected) return;
+    setPicker(null);
     if (picker === 'startDate') {
       setStartDate(selected);
       if (selected > endDate) setEndDate(selected);

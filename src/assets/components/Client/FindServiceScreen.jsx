@@ -6,6 +6,7 @@ import { useFocusEffect } from '@/web/navigation';
 import NotificationHelper from '../Notification/NotificationHelper';
 import { API_DASHBOARD, SERVER_BASE } from '../../config';
 import { ListView, Spinner, StyleSheet, changeText, imgSrc, press, sx } from '@/web';
+import { reverseGeocodeCity } from '../helpers/reverseGeocodeCity';
 
 
 const API_BASE = API_DASHBOARD;
@@ -23,16 +24,57 @@ const FindServiceScreen = ({ navigation, route }) => {
     // Unified Advanced Filters
     const [allFilters, setAllFilters] = useState({
         gender: '',
+        jobType: '',
+        certificationType: '',
+        companyId: '',
+        companyName: '',
+        punctuality: '',
+        sortBy: '',
         city: '',
         categories: [],
-        subSkills: {}
+        subSkills: {},
+        habits: []
     });
+
+    // City resolved from the client's saved pin. Reverse-geocoded once per
+    // session and cached in AsyncStorage under clientCity.
+    const [detectedCity, setDetectedCity] = useState('');
 
     useEffect(() => {
         AsyncStorage.getItem('userName').then(n => { if (n) setClientName(n); });
         AsyncStorage.getItem('userPicture').then(p => { if (p) setClientPicture(p); });
         fetchCategories();
+        detectClientCity();
     }, []);
+
+    // Default city from the client's saved pin. Only fills an EMPTY city so an
+    // explicit choice in FilterationScreen (including 'All') always wins.
+    const applyDetectedCity = (city) => {
+        setDetectedCity(city);
+        setAllFilters(prev => (prev.city ? prev : { ...prev, city }));
+    };
+
+    const detectClientCity = async () => {
+        try {
+            const cached = await AsyncStorage.getItem('clientCity');
+            if (cached) {
+                applyDetectedCity(cached);
+                return;
+            }
+
+            const lat = parseFloat(await AsyncStorage.getItem('clientLatitude'));
+            const lng = parseFloat(await AsyncStorage.getItem('clientLongitude'));
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+            const city = await reverseGeocodeCity(lat, lng);
+            if (city) {
+                await AsyncStorage.setItem('clientCity', city);
+                applyDetectedCity(city);
+            }
+        } catch (error) {
+            console.log('City detection failed:', error?.message);
+        }
+    };
 
     const fetchCategories = async () => {
         try {
@@ -111,11 +153,15 @@ const FindServiceScreen = ({ navigation, route }) => {
                 url += `city=${encodeURIComponent(currentFilters.city)}&`;
             }
 
-            Object.keys(currentFilters.subSkills).forEach(catName => {
-                currentFilters.subSkills[catName].forEach(skill => {
-                    url += `subSkills=${encodeURIComponent(skill)}&`;
+            if (currentFilters.subSkills) {
+                Object.keys(currentFilters.subSkills).forEach(catName => {
+                    if (Array.isArray(currentFilters.subSkills[catName])) {
+                        currentFilters.subSkills[catName].forEach(skill => {
+                            url += `subSkills=${encodeURIComponent(skill)}&`;
+                        });
+                    }
                 });
-            });
+            }
 
             if (currentFilters.habits && Array.isArray(currentFilters.habits)) {
                 currentFilters.habits.forEach(hId => {
@@ -123,7 +169,27 @@ const FindServiceScreen = ({ navigation, route }) => {
                 });
             }
 
-            console.log('🔗 Worker API URL:', url.substring(0, 80) + '...');
+            if (currentFilters.jobType) {
+                url += `jobType=${encodeURIComponent(currentFilters.jobType)}&`;
+            }
+
+            if (currentFilters.certificationType) {
+                url += `certificationType=${encodeURIComponent(currentFilters.certificationType)}&`;
+            }
+
+            if (currentFilters.companyId) {
+                url += `companyId=${encodeURIComponent(currentFilters.companyId)}&`;
+            }
+
+            if (currentFilters.punctuality) {
+                url += `punctuality=${encodeURIComponent(currentFilters.punctuality)}&`;
+            }
+
+            if (currentFilters.sortBy) {
+                url += `sortBy=${encodeURIComponent(currentFilters.sortBy)}&`;
+            }
+
+            console.log('🔗 Worker API URL:', url, '| jobType:', currentFilters.jobType || '(none)', '| certification:', currentFilters.certificationType || 'All', '| punctuality:', currentFilters.punctuality || 'Any', '| company:', currentFilters.companyName || currentFilters.companyId || 'Any');
             const response = await fetch(url, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
@@ -134,7 +200,11 @@ const FindServiceScreen = ({ navigation, route }) => {
                 if (data.length > 0) {
                     console.log('📊 Sample worker:', { name: data[0].name, role: data[0].role, lat: data[0].latitude, lng: data[0].longitude });
                 }
-                setWorkers(data);
+                const list = Array.isArray(data) ? [...data] : [];
+                if (currentFilters.sortBy === 'rating') {
+                    list.sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0));
+                }
+                setWorkers(list);
             } else if (response.status === 401) {
                 console.log('❌ Unauthorized (401) - Token may be invalid');
                 NotificationHelper.showError("Session Expired. Please login again.");
@@ -331,7 +401,7 @@ const FindServiceScreen = ({ navigation, route }) => {
             <div className="v" style={sx(styles.filterRow)}>
                 <button className="v btn" type="button"
                     style={sx(styles.filterBtn)}
-                    onClick={press(() => navigation.navigate('FilterationScreen', { initialFilters: allFilters }))}
+                    onClick={press(() => navigation.navigate('FilterationScreen', { initialFilters: allFilters, defaultCity: detectedCity }))}
                 >
                     <span className="t" style={sx(styles.filterBtnText)}>Filter</span>
                     <Icon name="format-list-bulleted" size={18} color="#666" />
